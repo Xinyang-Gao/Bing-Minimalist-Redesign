@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Bing Minimalist Redesign v4.3 (Rebuild)
+// @name         Bing Minimalist Redesign v5.1 (Rebuild)
 // @namespace    http://tampermonkey.net/
-// @version      4.3
-// @description  重构版 · 修复翻译卡片 · 修复翻页点击 · 深入了解/相关搜索移至右侧 · 深浅色主题持久化
+// @version      5.1
+// @description  重构版 · 图片分区可折叠（马赛克自适应重排）· 视频可折叠 · 工具卡片交互保留
 // @author       GaoXinYang
 // @match        https://*.bing.com/search*
 // @icon         https://www.bing.com/favicon.ico
@@ -24,14 +24,20 @@
   const LIGHT = `
     --bg:#f2f5f7; --card:#ffffff; --ink:#15242e; --sub:#64747f; --line:#e2e8ec;
     --teal:#0b7f8e; --teal-ink:#075e6b; --blue:#2f6fad;
-    --glow1:rgba(11,127,142,.16); --glow2:rgba(47,111,173,.13); --dotc:rgba(21,36,46,.12);
+    --glow1:rgba(11,127,142,.10);
+    --glowA:rgba(11,127,142,.20); --glowB:rgba(47,111,173,.16);
+    --dotc:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='1.2' cy='1.2' r='1.2' fill='%2315242e' fill-opacity='0.10'/%3E%3C/svg%3E");
     --shadow:0 12px 32px rgba(21,36,46,.09); --ring:0 0 0 3px rgba(11,127,142,.22);
+    --amber:#c47f17; --violet:#7c5cbf; --rose:#c0506f; --green:#2e9e6b;
   `;
   const DARK = `
     --bg:#0c1216; --card:#141d23; --ink:#e7eef2; --sub:#8ba0ab; --line:#24333d;
     --teal:#41c3d2; --teal-ink:#8fdde8; --blue:#74a9e2;
-    --glow1:rgba(65,195,210,.13); --glow2:rgba(116,169,226,.11); --dotc:rgba(231,238,242,.08);
+    --glow1:rgba(65,195,210,.12);
+    --glowA:rgba(65,195,210,.14); --glowB:rgba(116,169,226,.12);
+    --dotc:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='1.2' cy='1.2' r='1.2' fill='%23e7eef2' fill-opacity='0.07'/%3E%3C/svg%3E");
     --shadow:0 14px 36px rgba(0,0,0,.45); --ring:0 0 0 3px rgba(65,195,210,.25);
+    --amber:#e8a83e; --violet:#a98ae0; --rose:#e07a96; --green:#4ecb8d;
   `;
 
   /* ================= 提前注入 ================= */
@@ -73,23 +79,24 @@
     }
     ::selection{ background:rgba(11,127,142,.28) }
 
+    /* 点阵纹理：SVG 圆点（非渐变），随主题切换 */
     body::before{
       content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
-      background-image:radial-gradient(var(--dotc) 1px, transparent 1px);
-      background-size:22px 22px;
-      -webkit-mask-image:linear-gradient(#000 55%, transparent);
-      mask-image:linear-gradient(#000 55%, transparent);
+      background-image:var(--dotc); background-size:22px 22px;
     }
+    /* 环境光晕：实心圆 + blur + 大偏移 box-shadow 复制第二个光斑（非渐变） */
     body::after{
-      content:""; position:fixed; inset:-10%; z-index:0; pointer-events:none;
-      background:
-        radial-gradient(620px 420px at 10% -6%, var(--glow1), transparent 62%),
-        radial-gradient(720px 520px at 96% 104%, var(--glow2), transparent 62%);
+      content:""; position:fixed; z-index:0; pointer-events:none;
+      width:620px; height:420px; left:-6%; top:-8%;
+      border-radius:50%;
+      background:var(--glowA);
+      box-shadow:100vw 92vh 0 60px var(--glowB);
+      filter:blur(90px);
       animation:mb-drift 26s ease-in-out infinite alternate;
     }
     @keyframes mb-drift{
       from{ transform:translate3d(-1.5%,-1%,0) scale(1) }
-      to{ transform:translate3d(1.5%,1.5%,0) scale(1.05) }
+      to{ transform:translate3d(1.5%,1.5%,0) scale(1.06) }
     }
 
     #mb-app{
@@ -109,15 +116,6 @@
     }
 
     .brand{ font-family:var(--disp); font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1 }
-    .brand .dot{
-      display:inline-block; width:10px; height:10px; border-radius:50%;
-      background:var(--teal); margin-left:6px;
-      animation:mb-pulse 2.4s ease-out infinite;
-    }
-    @keyframes mb-pulse{
-      0%,100%{ box-shadow:0 0 0 0 rgba(11,127,142,.45) }
-      50%{ box-shadow:0 0 0 9px rgba(11,127,142,0) }
-    }
     .hello{ margin-top:10px; font-size:14px; font-weight:500; color:var(--sub) }
     .clockrow{
       display:flex; align-items:center; gap:10px; margin-top:14px;
@@ -197,7 +195,7 @@
       display:flex; align-items:center; gap:12px; margin-bottom:10px;
       font:600 11px var(--mono); letter-spacing:.22em; text-transform:uppercase; color:var(--teal);
     }
-    .eyebrow::after{ content:""; height:1px; flex:1; background:linear-gradient(90deg, var(--line), transparent) }
+    .eyebrow::after{ content:""; height:1px; flex:1; background:var(--line); opacity:.7 }
     .query{
       font-family:var(--disp); font-weight:700; letter-spacing:-.01em;
       font-size:clamp(24px, 3.4vw, 34px); line-height:1.25; margin:0 0 8px;
@@ -216,13 +214,12 @@
     .ai-card.in{ opacity:1; translate:0 }
     .ai-card::before{
       content:""; position:absolute; inset:0 0 auto 0; height:3px;
-      background:linear-gradient(90deg, var(--teal), var(--blue));
+      background:var(--teal);
     }
     .ai-head{ display:flex; align-items:center; gap:10px; margin-bottom:12px; font-weight:700; font-size:14px }
     .ai-badge{
       width:26px; height:26px; border-radius:8px; display:grid; place-items:center;
-      color:#fff; font-size:13px;
-      background:linear-gradient(135deg, var(--teal), var(--blue));
+      color:#fff; font-size:13px; background:var(--teal);
       animation:mb-spark 4s ease-in-out infinite;
     }
     @keyframes mb-spark{ 0%,100%{ transform:rotate(0) scale(1) } 50%{ transform:rotate(18deg) scale(1.08) } }
@@ -247,7 +244,7 @@
       padding:6px 14px!important; font-size:12px!important; cursor:pointer; margin-top:8px;
     }
 
-    /* ---- 特殊卡片（翻译 / 词典 / 计算器等） ---- */
+    /* ---- 特殊卡片通用 ---- */
     .sp-card{
       position:relative; overflow:hidden;
       background:var(--card); border:1px solid var(--line); border-radius:14px;
@@ -255,36 +252,179 @@
       opacity:0; translate:0 12px; transition:opacity .5s ease, translate .5s ease;
     }
     .sp-card.in{ opacity:1; translate:0 }
+    .sp-card li.b_ans{ list-style:none!important; margin:0!important; padding:0!important }
+
+    /* 卡片顶部彩条 —— 纯色，按类型着色 */
     .sp-card::before{
       content:""; position:absolute; inset:0 0 auto 0; height:3px;
-      background:linear-gradient(90deg, var(--blue), var(--teal));
+      background:var(--blue);
     }
-    .sp-card li.b_ans{ list-style:none!important; margin:0!important; padding:0!important }
-    .sp-card *:not(img):not(svg):not(video):not(canvas):not(iframe){
+    .sp-card[data-kind="translate"]::before{ background:var(--violet) }
+    .sp-card[data-kind="dictionary"]::before{ background:var(--amber) }
+    .sp-card[data-kind="calculator"]::before{ background:var(--green) }
+    .sp-card[data-kind="knowledge"]::before{ background:var(--rose) }
+    .sp-card[data-kind="video"]::before,
+    .sp-card[data-kind="image"]::before{ background:var(--rose) }
+    .sp-card[data-kind="news"]::before{ background:var(--blue) }
+    .sp-card[data-kind="weather"]::before,
+    .sp-card[data-kind="map"]::before{ background:var(--teal) }
+    .sp-card[data-kind="sports"]::before{ background:var(--green) }
+    .sp-card[data-kind="finance"]::before{ background:var(--amber) }
+
+    /* 分区标签 */
+    .sp-tag{
+      display:flex; align-items:center; gap:10px; margin-bottom:12px;
+      font:600 10px var(--mono); letter-spacing:.2em; text-transform:uppercase;
+    }
+    .sp-tag::after{ content:""; height:1px; flex:1; background:var(--line) }
+    .sp-tag .sp-ico{ font-size:13px; line-height:1 }
+
+    .sp-card[data-kind="news"] .sp-tag{ color:var(--blue) }
+    .sp-card[data-kind="weather"] .sp-tag,
+    .sp-card[data-kind="map"] .sp-tag{ color:var(--teal) }
+    .sp-card[data-kind="sports"] .sp-tag{ color:var(--green) }
+    .sp-card[data-kind="finance"] .sp-tag{ color:var(--amber) }
+    .sp-card[data-kind="translate"] .sp-tag{ color:var(--violet) }
+    .sp-card[data-kind="dictionary"] .sp-tag{ color:var(--amber) }
+    .sp-card[data-kind="calculator"] .sp-tag{ color:var(--green) }
+    .sp-card[data-kind="knowledge"] .sp-tag{ color:var(--rose) }
+    .sp-card[data-kind="video"] .sp-tag,
+    .sp-card[data-kind="image"] .sp-tag{ color:var(--rose) }
+
+    /* ---- 标准化重置：仅作用于 tool / standard 模式 ---- */
+    .sp-card.sp-tool *:not(img):not(svg):not(video):not(canvas):not(iframe):not(select):not(input):not(textarea):not(button),
+    .sp-card.sp-std *:not(img):not(svg):not(video):not(canvas):not(iframe){
       background-color:transparent!important; background-image:none!important;
       color:var(--ink)!important; box-shadow:none!important; text-shadow:none!important;
       border-color:var(--line)!important; font-family:var(--body)!important;
     }
-    .sp-card a{ color:var(--teal)!important; text-decoration:none!important; border-bottom:1px solid rgba(11,127,142,.35)!important }
-    .sp-card a:hover{ color:var(--teal-ink)!important }
-    .sp-card h1,.sp-card h2,.sp-card h3,.sp-card h4{ font-size:16px!important; margin:10px 0 6px!important; font-weight:700!important }
-    .sp-card p{ margin:6px 0!important; line-height:1.7!important }
-    .sp-card strong,.sp-card b{ font-weight:700!important; color:var(--teal-ink)!important }
-    .sp-card button,.sp-card [role="button"]{
-      background:transparent!important; border:1px solid var(--line)!important;
-      color:var(--teal-ink)!important; border-radius:999px!important;
-      padding:6px 14px!important; font-size:12px!important; cursor:pointer; margin-top:6px;
+    .sp-card.sp-tool a,
+    .sp-card.sp-std a{ color:var(--teal)!important; text-decoration:none!important; border-bottom:1px solid rgba(11,127,142,.35)!important }
+    .sp-card.sp-tool a:hover,
+    .sp-card.sp-std a:hover{ color:var(--teal-ink)!important }
+    .sp-card.sp-tool h1,.sp-card.sp-tool h2,.sp-card.sp-tool h3,.sp-card.sp-tool h4,
+    .sp-card.sp-std h1,.sp-card.sp-std h2,.sp-card.sp-std h3,.sp-card.sp-std h4{
+      font-size:16px!important; margin:10px 0 6px!important; font-weight:700!important;
     }
-    .sp-card select,.sp-card input[type="text"]{
+    .sp-card.sp-tool p,
+    .sp-card.sp-std p{ margin:6px 0!important; line-height:1.7!important }
+    .sp-card.sp-tool strong,.sp-card.sp-tool b,
+    .sp-card.sp-std strong,.sp-card.sp-std b{ font-weight:700!important; color:var(--teal-ink)!important }
+    .sp-card.sp-tool table,
+    .sp-card.sp-std table{ width:100%!important; border-collapse:collapse!important }
+    .sp-card.sp-tool td,.sp-card.sp-tool th,
+    .sp-card.sp-std td,.sp-card.sp-std th{ padding:6px 10px!important; border:1px solid var(--line)!important; font-size:13px!important }
+    .sp-card.sp-tool img,
+    .sp-card.sp-std img{ max-width:100%!important; border-radius:8px!important }
+    .sp-card.sp-tool ul,.sp-card.sp-tool ol,
+    .sp-card.sp-std ul,.sp-card.sp-std ol{ padding-left:1.4em!important; margin:6px 0!important }
+    .sp-card.sp-tool li,
+    .sp-card.sp-std li{ margin:3px 0!important; line-height:1.65!important }
+
+    /* ---- tool 模式：保留交互元素原生功能 ---- */
+    .sp-card.sp-tool select,
+    .sp-card.sp-tool input[type="text"],
+    .sp-card.sp-tool textarea{
       background:var(--card)!important; color:var(--ink)!important;
       border:1px solid var(--line)!important; border-radius:8px!important;
-      padding:6px 10px!important; font-size:13px!important; outline:none;
+      padding:8px 12px!important; font-size:14px!important; font-family:var(--body)!important;
+      outline:none; transition:border-color .2s, box-shadow .2s;
+      max-width:100%!important;
     }
-    .sp-card table{ width:100%!important; border-collapse:collapse!important }
-    .sp-card td,.sp-card th{ padding:6px 10px!important; border:1px solid var(--line)!important; font-size:13px!important }
-    .sp-card img{ max-width:100%!important; border-radius:8px!important }
-    .sp-card ul,.sp-card ol{ padding-left:1.4em!important; margin:6px 0!important }
-    .sp-card li{ margin:3px 0!important; line-height:1.65!important }
+    .sp-card.sp-tool select:focus,
+    .sp-card.sp-tool input[type="text"]:focus,
+    .sp-card.sp-tool textarea:focus{
+      border-color:var(--teal)!important; box-shadow:var(--ring)!important;
+    }
+    .sp-card.sp-tool textarea{ min-height:80px; resize:vertical; line-height:1.6!important }
+    .sp-card.sp-tool button:not(.sp-toggle){
+      background:var(--card)!important; border:1px solid var(--line)!important;
+      color:var(--teal-ink)!important; border-radius:999px!important;
+      padding:7px 16px!important; font-size:13px!important; font-family:var(--body)!important;
+      cursor:pointer; transition:.2s; margin-top:6px;
+    }
+    .sp-card.sp-tool button:not(.sp-toggle):hover{
+      border-color:var(--teal)!important; background:var(--glow1)!important;
+    }
+    .sp-card.sp-tool .tr_c,
+    .sp-card.sp-tool .b_tr{ display:flex; flex-wrap:wrap; gap:12px }
+    .sp-card.sp-tool .tr_c > div,
+    .sp-card.sp-tool .b_tr > div{ flex:1; min-width:200px }
+
+    /* ---- 可折叠卡片（相关视频 / 图片） ---- */
+    .sp-toggle{
+      display:flex; align-items:center; gap:10px; width:100%;
+      padding:0; margin:0; border:none; background:transparent;
+      cursor:pointer; text-align:left;
+      font:600 14px var(--body); color:var(--ink);
+    }
+    .sp-toggle:hover .sp-tt{ color:var(--teal-ink)!important }
+    .sp-chev{
+      width:24px; height:24px; flex:none; display:grid; place-items:center;
+      border:1px solid var(--line); border-radius:7px;
+      color:var(--teal)!important; font-size:11px; line-height:1;
+      transition:transform .35s cubic-bezier(.22,.9,.3,1), border-color .2s, background-color .2s;
+    }
+    .sp-toggle:hover .sp-chev{ border-color:var(--teal)!important; background-color:var(--glow1)!important }
+    .sp-card.open .sp-chev{ transform:rotate(90deg) }
+    .sp-count{
+      margin-left:auto; font:500 10px/1 var(--mono); letter-spacing:.12em;
+      color:var(--sub)!important; border:1px solid var(--line); border-radius:999px; padding:5px 9px;
+    }
+    .sp-fold{
+      display:grid; grid-template-rows:0fr;
+      transition:grid-template-rows .45s cubic-bezier(.22,.9,.3,1);
+    }
+    .sp-fold>.sp-inner{ overflow:hidden; min-height:0; visibility:hidden; transition:visibility .45s }
+    .sp-card.open .sp-fold{ grid-template-rows:1fr }
+    .sp-card.open .sp-fold>.sp-inner{ visibility:visible }
+    .sp-pad{ padding-top:16px }
+
+    /* ---- ★ 图片卡片：搬离 #b_content 后原前缀规则失效，此处补偿重排 ---- */
+    .sp-img li.b_ans{ background:transparent!important; border:none!important; box-shadow:none!important }
+    .sp-img .iaheader{ display:none }                 /* 标题已由折叠头接管 */
+    .sp-img .iacf_vsicon{ display:none!important }    /* 视觉搜索浮标 */
+    .sp-img .acfImgAns{ padding:0 }
+    .sp-img .iacfic{ background:transparent; border-radius:0; overflow:visible }
+    .sp-img .iacfca{ padding:0; overflow:visible }
+    .sp-img [data-wptds-carousel]{ display:block; block-size:auto }
+    .sp-img [data-wptds-carousel-scroll-container]{ overflow-x:auto; padding-bottom:6px }
+    .sp-img [data-wptds-carousel-list]{ width:100%!important; display:block }
+    .sp-img [data-wptds-carousel-list]>li{ width:100%!important; display:block }
+    /* 马赛克：保留百分比定位，仅把 1000px 固定宽压到容器宽 */
+    .sp-img .iacf_plan{ position:relative; width:100%!important; max-width:100%!important }
+    .sp-img .mimg a{ display:block; width:100%; height:100% }
+    .sp-img .iacfimgc{ width:100%; height:100% }
+    .sp-img .iacfmit .cico{ width:100%!important; height:100%!important; border-radius:8px; overflow:hidden }
+    .sp-img .iacfmit .cico img{
+      width:100%!important; height:100%!important; object-fit:cover; display:block;
+      transition:transform .35s cubic-bezier(.22,.9,.3,1);
+    }
+    .sp-img .iacfmit:hover .cico img{ transform:scale(1.08) }
+    .sp-img .imgInfo{ display:none }                  /* 说明文字会错位，title 属性已承载 */
+    .sp-img [data-wptds-carousel-controls]{ display:none }
+    .sp-img [data-wptds-carousel-announce]{ display:none }
+    /* "查看所有图像"按钮重绘 */
+    .sp-img .salink,.sp-img .iasalink{ display:block; text-align:center; margin:14px 0 2px; text-decoration:none }
+    .sp-img .iasabt{ display:inline-flex; border:1px solid var(--line); border-radius:999px; transition:.2s }
+    .sp-img .iasatxt{
+      display:inline-flex; align-items:center; gap:6px;
+      font:500 12px var(--mono); color:var(--teal-ink); padding:7px 14px;
+    }
+    .sp-img .iasatxt .svgpath{ fill:currentColor }
+    .sp-img .salink:hover .iasabt{ border-color:var(--teal); background:var(--glow1) }
+    @media (max-width:620px){
+      .sp-img .iacf_plan{ width:560px!important }     /* 窄屏保底宽度，横向滚动 */
+    }
+
+    /* ---- raw 模式：资讯 / 天气 / 体育 / 财经 / 地图 —— 完全保留原始排版 ---- */
+    .sp-raw{ padding:16px 18px }
+    .sp-raw img,.sp-raw video,.sp-raw canvas{ max-width:100%!important; height:auto!important }
+    .sp-raw iframe{ max-width:100%!important; border:none!important }
+    .sp-raw table{ max-width:100%!important }
+    .sp-raw a{ text-decoration:none }
+    .sp-raw li{ list-style:none; margin:0; padding:0 }
+    .sp-raw [style*="width"]{ max-width:100%!important }
 
     /* ---- 结果卡片 ---- */
     .rlist{ display:flex; flex-direction:column; gap:14px }
@@ -380,6 +520,7 @@
   const $  = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const escapeHTML = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const hit = (el, sel) => { try { return el.matches(sel) || !!el.querySelector(sel); } catch(e){ return false; } };
 
   function cleanHTML(html) {
     const t = document.createElement('div');
@@ -414,6 +555,98 @@
 
   const currentQuery = () => new URLSearchParams(location.search).get('q') || '';
 
+  /* ================= ★ 特殊分区统一分类 ================= */
+  const SEL = {
+    related:
+      '#brsv3, #inline_rs, .b_rs, li.rslist',
+
+    news:
+      '#nws_ans, [id*="nws_ans" i], .b_news, .newsAns, .b_newsAns, .b_nwsAns, ' +
+      '[data-tag*="news" i], [class*="news-card" i], [class*="newsAns" i], ' +
+      '.b_ans[data-tag="news"], #news_ans, [id*="news_ans" i]',
+
+    video:
+      '#vidans, [id*="vidans" i], .b_vidans, .b_videoAns, .b_relatedVideos, ' +
+      '#relatedvideos, #rv2, .rv2, .mc_vtvc, [data-tag*="video" i], ' +
+      '.b_ans[data-tag="video"], #video_ans, [id*="video_ans" i]',
+
+    /* ★ 图片答案卡片（本例特征：li.b_ans.b_imgansacf > .acfImgAns，data-tag 为空） */
+    image:
+      '.b_imgansacf, .acfImgAns, .iacfm, [class*="imgans" i], ' +
+      '[data-tag*="imageans" i], [data-tag="imageanswer" i], #img_ans, [id*="img_ans" i]',
+
+    weather:
+      '#wtr_ans, [id*="wtr_ans" i], .b_weather, [data-tag*="weather" i], ' +
+      '.wtr_container, .b_ans[data-tag="weather"], #weather_ans, [id*="weather_ans" i]',
+
+    sports:
+      '#spt_ans, [id*="spt_ans" i], .b_sports, [data-tag*="sport" i], ' +
+      '.b_ans[data-tag="sports"], #sports_ans, [id*="sports_ans" i]',
+
+    finance:
+      '#fin_ans, [id*="fin_ans" i], .b_finance, [data-tag*="finance" i], [data-tag*="stock" i], ' +
+      '.b_ans[data-tag="finance"], #finance_ans, [id*="finance_ans" i]',
+
+    map:
+      '#map_ans, [id*="map_ans" i], .b_map, [data-tag*="map" i], ' +
+      '.b_ans[data-tag="map"], #maps_ans, [id*="maps_ans" i]',
+
+    translate:
+      '#tr_ans, [id*="tr_ans" i], .b_tr, .tr_container, .b_translator, ' +
+      '[data-tag*="translat" i], .b_ans[data-tag="translate"], ' +
+      '#translate_ans, [id*="translate_ans" i], [class*="translator" i]:not(.b_algo)',
+
+    dictionary:
+      '#dict_ans, [id*="dict_ans" i], .b_dict, .b_dictionary, ' +
+      '[data-tag*="dict" i], .b_ans[data-tag="dictionary"], #dictionary_ans, [id*="dictionary_ans" i]',
+
+    calculator:
+      '#calc_ans, [id*="calc_ans" i], .b_calc, .b_calculator, ' +
+      '[data-tag*="calc" i], .b_ans[data-tag="calculator"], #calculator_ans, [id*="calculator_ans" i]',
+
+    knowledge:
+      '.b_entityTP, .b_sideByside, [data-tag*="entity" i], .b_kpContainer, ' +
+      '.b_ans[data-tag="entity"], .b_entityHeader, .b_entityBody',
+
+    ai:
+      '[data-tag="AIOverview"], [data-tag*="AIOverview" i], .ai_overview, ' +
+      '[class*="ai_overview" i], [class*="aiOverview" i], #ai_overview_container, ' +
+      '[id*="aiOverview" i], .aico_container, [class*="copilot" i], [id*="copilot" i]',
+  };
+
+  /* 优先级互斥：工具类 > 富媒体 > 图片/视频 > 知识面板 > AI > 相关搜索 */
+  const KIND_ORDER = [
+    'translate', 'dictionary', 'calculator',
+    'news', 'video', 'image', 'weather', 'sports', 'finance', 'map',
+    'knowledge', 'ai', 'related',
+  ];
+
+  /* 显示模式 */
+  const RAW_KINDS  = new Set(['news', 'weather', 'sports', 'finance', 'map']);
+  const TOOL_KINDS = new Set(['translate', 'dictionary', 'calculator']);
+  const FOLD_KINDS = new Set(['video', 'image']);   /* ★ 图片与视频同样折叠 */
+
+  const KIND_META = {
+    news:       { label: '资讯 · News',         ico: '📰' },
+    weather:    { label: '天气 · Weather',       ico: '🌤' },
+    sports:     { label: '体育 · Sports',        ico: '⚽' },
+    finance:    { label: '财经 · Finance',       ico: '📈' },
+    map:        { label: '地图 · Maps',          ico: '🗺' },
+    translate:  { label: '翻译 · Translate',     ico: '🌐' },
+    dictionary: { label: '词典 · Dictionary',    ico: '📖' },
+    calculator: { label: '计算器 · Calculator',  ico: '🧮' },
+    knowledge:  { label: '知识面板 · Knowledge', ico: '💡' },
+    video:      { label: '相关视频 · Videos',     ico: '🎬' },
+    image:      { label: '图片 · Images',        ico: '🖼' },
+  };
+
+  function cardKind(li) {
+    for (const k of KIND_ORDER) {
+      if (hit(li, SEL[k])) return k;
+    }
+    return 'normal';
+  }
+
   /* ================= 状态 ================= */
   const S = { rendered: 0, aiMoved: false, pagSig: '', prev: null, next: null, emptyTimer: null };
 
@@ -441,7 +674,7 @@
         <nav id="pager" class="pager" aria-label="翻页"></nav>
       </main>
       <aside id="side">
-        <div class="brand">Bing<span class="dot"></span></div>
+        <div class="brand">Bing</div>
         <div class="hello" id="greet"></div>
         <div class="clockrow">
           <span id="clock">--:--:--</span><span id="dateLine"></span>
@@ -472,23 +705,29 @@
     document.body.appendChild(toTop);
   }
 
-  /* ================= AI 摘要 ================= */
+  /* ================= AI 摘要（严格排除特殊分区） ================= */
   function findAI() {
     const root = $('#b_results');
     if (!root) return null;
-    const sels = ['[data-tag="AIOverview"]', '.ai_overview', '#ai_overview_container',
-                  '[id*="aiOverview" i]', '.aico_container'];
-    for (const s of sels) {
-      const n = root.querySelector(s);
-      if (n) return n.closest('li.b_ans') || n;
+
+    const n = root.querySelector(SEL.ai);
+    if (n) {
+      const li = n.closest('li.b_ans') || n;
+      const kind = cardKind(li);
+      if (kind === 'ai') return li;
+      if (kind !== 'normal') return null;
     }
+
     for (const li of $$('#b_results > li')) {
       if (li.classList.contains('b_algo')) break;
       if (!li.classList.contains('b_ans') || li.innerHTML.length < 300) continue;
-      if (li.querySelector(
-        '[data-tag*="AI" i],[class*="aiOverview" i],[class*="ai_overview" i],' +
-        '.aico_container,[class*="aico" i],[class*="copilot" i],[id*="aiOverview" i]'
-      )) return li;
+      const kind = cardKind(li);
+      if (kind !== 'normal' && kind !== 'ai') continue;
+      if (kind === 'ai') return li;
+      if (li.querySelector('[data-tag*="AI" i]') &&
+          /AI\s*(generated|生成|概述|摘要)|由\s*AI|powered\s+by\s+AI|Copilot/i.test(li.textContent || '')) {
+        return li;
+      }
     }
     return null;
   }
@@ -504,24 +743,22 @@
     S.aiMoved = true;
   }
 
-  /* ================= ★ 相关搜索 / 深入了解（b_rs）→ 右侧 ================= */
+  /* ================= 相关搜索 → 右侧 ================= */
   function renderRelated() {
     const root = $('#b_results');
     if (!root) return;
 
     $$('#b_results > li.b_ans').forEach(li => {
       if (li.dataset.mbMoved) return;
-      // 只处理"相关搜索 / 深入了解"卡片（#inline_rs 与 #brsv3 为同一内容的两份）
-      if (!li.querySelector('#brsv3, #inline_rs, .b_rs .b_suggestionText, li.rslist')) return;
+      if (!hit(li, SEL.related)) return;
 
-      li.dataset.mbMoved = '1';   // 标记后 renderSpecialCards 不再搬入主列
+      li.dataset.mbMoved = '1';
 
       const h2 = li.querySelector('.b_rs h2, #brsv3 h2');
       let title = h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : '';
       title = title.replace(/^深入了解\s*/, '');
       if (!title) title = '相关搜索';
 
-      // 提取建议链接，按 q 参数去重（两份容器的 FORM 参数不同但 q 相同）
       const seen = new Set();
       const links = [];
       $$('a', li).forEach(a => {
@@ -548,7 +785,7 @@
     });
   }
 
-  /* ================= 特殊卡片（翻译 / 词典 / 计算器等） ================= */
+  /* ================= 特殊卡片（按分类分发） ================= */
   function renderSpecialCards() {
     const root = $('#b_results');
     if (!root) return;
@@ -561,12 +798,88 @@
       if (aiNode && (li === aiNode || li.contains(aiNode) || aiNode.contains(li))) return;
       if (li.innerHTML.trim().length < 30) return;
 
-      li.dataset.mbMoved = '1';
-      li.removeAttribute('style');
-      $$('[style]', li).forEach(el => el.removeAttribute('style'));
+      const kind = cardKind(li);
+      if (kind === 'related' || kind === 'ai') return;
 
+      li.dataset.mbMoved = '1';
+      const meta = KIND_META[kind] || { label: '特殊结果 · Special', ico: '📌' };
+
+      /* 清理内联宽度 —— ★ 图片卡片例外：其马赛克依赖百分比内联定位 */
+      li.removeAttribute('style');
+      if (kind !== 'image') {
+        $$('[style]', li).forEach(el => {
+          el.style.removeProperty('width');
+          el.style.removeProperty('min-width');
+          el.style.removeProperty('max-width');
+          if (!el.style.cssText.trim()) el.removeAttribute('style');
+        });
+      }
+
+      /* ---- raw 模式：资讯 / 天气 / 体育 / 财经 / 地图 ---- */
+      if (RAW_KINDS.has(kind)) {
+        const w = document.createElement('div');
+        w.className = 'sp-card sp-raw';
+        w.dataset.kind = kind;
+        w.innerHTML = `<div class="sp-tag"><span class="sp-ico">${meta.ico}</span>${meta.label}</div>`;
+        w.appendChild(li);
+        zone.appendChild(w);
+        requestAnimationFrame(() => w.classList.add('in'));
+        return;
+      }
+
+      /* ---- ★ 可折叠模式：视频 / 图片，默认收起 ---- */
+      if (FOLD_KINDS.has(kind)) {
+        let title = '', count = 0, unit = '';
+        if (kind === 'image') {
+          const tEl = li.querySelector('.iacf_head span, .iaheader span, h2');
+          title = tEl ? tEl.textContent : '';
+          count = li.querySelectorAll('.iacfmit').length;
+          unit = '张图片';
+        } else {
+          const h2 = li.querySelector('h2');
+          title = h2 ? h2.textContent : '';
+          count = li.querySelectorAll('.mc_vtvc, .dg_u, .vsl_t, [data-vid]').length;
+          unit = '个视频';
+        }
+        title = title.replace(/\s+/g, ' ').trim() || meta.label;
+
+        const w = document.createElement('div');
+        w.className = 'sp-card ' + (kind === 'image' ? 'sp-img' : 'sp-video');
+        w.dataset.kind = kind;
+        w.innerHTML = `
+          <button class="sp-toggle" type="button" aria-expanded="false">
+            <span class="sp-chev">▶</span>
+            <span class="sp-tt">${escapeHTML(title.slice(0, 34))}</span>
+            ${count ? `<span class="sp-count">${count} ${unit}</span>` : ''}
+          </button>
+          <div class="sp-fold"><div class="sp-inner"><div class="sp-pad"></div></div></div>`;
+        w.querySelector('.sp-pad').appendChild(li);
+        w.querySelector('.sp-toggle').addEventListener('click', e => {
+          const open = w.classList.toggle('open');
+          e.currentTarget.setAttribute('aria-expanded', String(open));
+        });
+        zone.appendChild(w);
+        requestAnimationFrame(() => w.classList.add('in'));
+        return;
+      }
+
+      /* ---- tool 模式：翻译 / 词典 / 计算器 ---- */
+      if (TOOL_KINDS.has(kind)) {
+        const w = document.createElement('div');
+        w.className = 'sp-card sp-tool';
+        w.dataset.kind = kind;
+        w.innerHTML = `<div class="sp-tag"><span class="sp-ico">${meta.ico}</span>${meta.label}</div>`;
+        w.appendChild(li);
+        zone.appendChild(w);
+        requestAnimationFrame(() => w.classList.add('in'));
+        return;
+      }
+
+      /* ---- standard 模式：知识面板 + 其他 ---- */
       const w = document.createElement('div');
-      w.className = 'sp-card';
+      w.className = 'sp-card sp-std';
+      w.dataset.kind = kind;
+      w.innerHTML = `<div class="sp-tag"><span class="sp-ico">${meta.ico}</span>${meta.label}</div>`;
       w.appendChild(li);
       zone.appendChild(w);
       requestAnimationFrame(() => w.classList.add('in'));
@@ -741,7 +1054,7 @@
 
   function renderAll() {
     renderAI();
-    renderRelated();      // ★ 相关搜索 → 右侧（须在特殊卡片之前）
+    renderRelated();
     renderSpecialCards();
     renderNew();
     renderPager();
