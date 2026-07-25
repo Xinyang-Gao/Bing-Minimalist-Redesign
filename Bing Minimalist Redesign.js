@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Bing Minimalist Redesign v4.0 (Rebuild)
+// @name         Bing Minimalist Redesign v4.3 (Rebuild)
 // @namespace    http://tampermonkey.net/
-// @version      4.0
-// @description  重构版：完全替换原界面 · 保留并重塑 AI 摘要 · 自定义翻页（← → 键盘翻页）· 深浅色主题持久化
+// @version      4.3
+// @description  重构版 · 修复翻译卡片 · 修复翻页点击 · 深入了解/相关搜索移至右侧 · 深浅色主题持久化
 // @author       GaoXinYang
 // @match        https://*.bing.com/search*
 // @icon         https://www.bing.com/favicon.ico
@@ -15,9 +15,9 @@
 
   /* ================= 配置 ================= */
   const CONFIG = {
-    userName: 'GaoXinYang',   // 问候语中的称呼
-    maxWidth: '1180px',       // 内容最大宽度
-    sidebarWidth: '300px',    // 侧边栏宽度
+    userName: 'GaoXinYang',
+    maxWidth: '1180px',
+    sidebarWidth: '300px',
   };
 
   /* ================= 主题变量 ================= */
@@ -34,7 +34,7 @@
     --shadow:0 14px 36px rgba(0,0,0,.45); --ring:0 0 0 3px rgba(65,195,210,.25);
   `;
 
-  /* ================= 提前注入：防闪烁 + 隐藏原生界面 ================= */
+  /* ================= 提前注入 ================= */
   try {
     const saved = localStorage.getItem('mb-theme');
     if (saved) document.documentElement.setAttribute('data-theme', saved);
@@ -69,12 +69,10 @@
     html,body{
       margin:0!important; padding:0!important;
       background:var(--bg)!important; color:var(--ink)!important;
-      font-family:var(--body)!important;
-      overflow-x:hidden;
+      font-family:var(--body)!important; overflow-x:hidden;
     }
     ::selection{ background:rgba(11,127,142,.28) }
 
-    /* ---- 环境背景：点阵 + 双色微光 ---- */
     body::before{
       content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
       background-image:radial-gradient(var(--dotc) 1px, transparent 1px);
@@ -94,7 +92,6 @@
       to{ transform:translate3d(1.5%,1.5%,0) scale(1.05) }
     }
 
-    /* ---- 布局骨架 ---- */
     #mb-app{
       position:relative; z-index:1;
       max-width:${CONFIG.maxWidth}; margin:0 auto;
@@ -111,7 +108,6 @@
       #side{ position:static; width:100% }
     }
 
-    /* ---- 侧边栏 ---- */
     .brand{ font-family:var(--disp); font-size:44px; font-weight:700; letter-spacing:-.03em; line-height:1 }
     .brand .dot{
       display:inline-block; width:10px; height:10px; border-radius:50%;
@@ -146,10 +142,7 @@
     }
     #q::placeholder{ color:var(--sub) }
     #q:focus{ border-color:var(--teal); box-shadow:var(--ring) }
-    .sbox kbd{
-      position:absolute; right:12px; top:50%; transform:translateY(-50%);
-      transition:opacity .2s;
-    }
+    .sbox kbd{ position:absolute; right:12px; top:50%; transform:translateY(-50%); transition:opacity .2s }
     .sbox:focus-within kbd{ opacity:0 }
     #clearBtn{
       position:absolute; right:42px; top:50%; transform:translateY(-50%);
@@ -173,6 +166,30 @@
     .chip:hover{ color:var(--teal-ink); border-color:var(--teal); transform:translateY(-1px); box-shadow:var(--shadow) }
 
     .legend{ margin-top:22px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11px; color:var(--sub) }
+
+    /* ---- 深入了解 / 相关搜索（右侧） ---- */
+    #deepZone{ margin-top:26px }
+    #deepZone[hidden]{ display:none }
+    .deep-hd{
+      font:600 11px var(--mono); letter-spacing:.18em; text-transform:uppercase;
+      color:var(--teal); margin-bottom:12px;
+      display:flex; align-items:center; gap:8px;
+    }
+    .deep-hd::after{ content:""; height:1px; flex:1; background:var(--line) }
+    .deep-group{ margin-bottom:14px }
+    .deep-title{
+      font:600 12px var(--body); color:var(--ink);
+      margin-bottom:6px; padding-left:2px;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+    .deep-links{ display:flex; flex-direction:column; gap:4px }
+    .deep-link{
+      font:400 12px var(--mono); color:var(--sub); text-decoration:none;
+      padding:4px 8px; border-radius:6px; transition:.15s;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+    .deep-link::before{ content:"› "; color:var(--teal) }
+    .deep-link:hover{ color:var(--teal-ink); background:var(--card) }
 
     /* ---- 结果头部 ---- */
     .rhead{ margin-bottom:22px }
@@ -230,6 +247,45 @@
       padding:6px 14px!important; font-size:12px!important; cursor:pointer; margin-top:8px;
     }
 
+    /* ---- 特殊卡片（翻译 / 词典 / 计算器等） ---- */
+    .sp-card{
+      position:relative; overflow:hidden;
+      background:var(--card); border:1px solid var(--line); border-radius:14px;
+      padding:20px 22px; margin-bottom:16px;
+      opacity:0; translate:0 12px; transition:opacity .5s ease, translate .5s ease;
+    }
+    .sp-card.in{ opacity:1; translate:0 }
+    .sp-card::before{
+      content:""; position:absolute; inset:0 0 auto 0; height:3px;
+      background:linear-gradient(90deg, var(--blue), var(--teal));
+    }
+    .sp-card li.b_ans{ list-style:none!important; margin:0!important; padding:0!important }
+    .sp-card *:not(img):not(svg):not(video):not(canvas):not(iframe){
+      background-color:transparent!important; background-image:none!important;
+      color:var(--ink)!important; box-shadow:none!important; text-shadow:none!important;
+      border-color:var(--line)!important; font-family:var(--body)!important;
+    }
+    .sp-card a{ color:var(--teal)!important; text-decoration:none!important; border-bottom:1px solid rgba(11,127,142,.35)!important }
+    .sp-card a:hover{ color:var(--teal-ink)!important }
+    .sp-card h1,.sp-card h2,.sp-card h3,.sp-card h4{ font-size:16px!important; margin:10px 0 6px!important; font-weight:700!important }
+    .sp-card p{ margin:6px 0!important; line-height:1.7!important }
+    .sp-card strong,.sp-card b{ font-weight:700!important; color:var(--teal-ink)!important }
+    .sp-card button,.sp-card [role="button"]{
+      background:transparent!important; border:1px solid var(--line)!important;
+      color:var(--teal-ink)!important; border-radius:999px!important;
+      padding:6px 14px!important; font-size:12px!important; cursor:pointer; margin-top:6px;
+    }
+    .sp-card select,.sp-card input[type="text"]{
+      background:var(--card)!important; color:var(--ink)!important;
+      border:1px solid var(--line)!important; border-radius:8px!important;
+      padding:6px 10px!important; font-size:13px!important; outline:none;
+    }
+    .sp-card table{ width:100%!important; border-collapse:collapse!important }
+    .sp-card td,.sp-card th{ padding:6px 10px!important; border:1px solid var(--line)!important; font-size:13px!important }
+    .sp-card img{ max-width:100%!important; border-radius:8px!important }
+    .sp-card ul,.sp-card ol{ padding-left:1.4em!important; margin:6px 0!important }
+    .sp-card li{ margin:3px 0!important; line-height:1.65!important }
+
     /* ---- 结果卡片 ---- */
     .rlist{ display:flex; flex-direction:column; gap:14px }
     .rc{
@@ -260,11 +316,9 @@
       overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     }
     .rc-copy{
-      margin-left:auto; position:relative; z-index:2;
-      opacity:0; cursor:pointer;
+      margin-left:auto; position:relative; z-index:2; opacity:0; cursor:pointer;
       border:1px solid var(--line); background:transparent; color:var(--sub);
-      font:500 11px var(--mono); border-radius:7px; padding:4px 9px;
-      transition:.2s;
+      font:500 11px var(--mono); border-radius:7px; padding:4px 9px; transition:.2s;
     }
     .rc:hover .rc-copy{ opacity:1 }
     .rc-copy:hover{ color:var(--teal-ink); border-color:var(--teal) }
@@ -281,14 +335,6 @@
     }
     .rc-snip strong,.rc-snip b{ color:var(--teal-ink); font-weight:600 }
 
-    .rc-deep{
-      display:flex; flex-wrap:wrap; gap:6px 16px;
-      margin-top:10px; padding-top:10px; border-top:1px dashed var(--line);
-    }
-    .rc-deep a{ position:relative; z-index:2; font:400 12px var(--mono); color:var(--sub); text-decoration:none; transition:color .2s }
-    .rc-deep a::before{ content:"› "; color:var(--teal) }
-    .rc-deep a:hover{ color:var(--teal-ink) }
-
     /* ---- 翻页 ---- */
     .pager{ display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin:30px 0 8px }
     .pg{
@@ -304,20 +350,17 @@
     .pg.off{ opacity:.35; pointer-events:none }
     .pg-info{ font:400 12px var(--mono); color:var(--sub); margin:0 6px }
 
-    /* ---- 空状态 ---- */
     .empty{ text-align:center; padding:64px 20px; border:1px dashed var(--line); border-radius:14px; color:var(--sub) }
     .empty-ico{ font-size:34px; margin-bottom:12px; opacity:.6 }
     .empty-t{ font-size:16px; font-weight:600; color:var(--ink); margin-bottom:6px }
     .empty-s{ font-size:13px }
 
-    /* ---- 返回顶部 ---- */
     #toTop{
       position:fixed; right:26px; bottom:26px; z-index:50;
       width:44px; height:44px; border-radius:12px;
       border:1px solid var(--line); background:var(--card); color:var(--sub);
       box-shadow:var(--shadow); cursor:pointer; font-size:16px;
-      opacity:0; transform:translateY(8px); pointer-events:none;
-      transition:.25s;
+      opacity:0; transform:translateY(8px); pointer-events:none; transition:.25s;
     }
     #toTop.show{ opacity:1; transform:none; pointer-events:auto }
     #toTop:hover{ color:var(--teal-ink); border-color:var(--teal); transform:translateY(-2px) }
@@ -329,7 +372,7 @@
 
     @media (prefers-reduced-motion: reduce){
       *,*::before,*::after{ animation:none!important; transition:none!important }
-      .rc,.ai-card{ opacity:1!important; transform:none!important; translate:none!important }
+      .rc,.ai-card,.sp-card{ opacity:1!important; transform:none!important; translate:none!important }
     }
   `;
 
@@ -392,6 +435,7 @@
           </div>
           <div id="aiBody"></div>
         </section>
+        <div id="specialZone"></div>
         <section id="list" class="rlist"></section>
         <div id="empty" class="empty" hidden></div>
         <nav id="pager" class="pager" aria-label="翻页"></nav>
@@ -417,6 +461,9 @@
           <kbd>/</kbd><span>搜索</span>
           <kbd>Esc</kbd><span>退出输入</span>
         </div>
+        <div id="deepZone" hidden>
+          <div class="deep-hd">深入了解</div>
+        </div>
       </aside>`;
     document.body.appendChild(app);
 
@@ -425,19 +472,23 @@
     document.body.appendChild(toTop);
   }
 
-  /* ================= AI 摘要：定位 → 整体迁移 ================= */
+  /* ================= AI 摘要 ================= */
   function findAI() {
     const root = $('#b_results');
     if (!root) return null;
-    const sels = ['[data-tag="AIOverview"]', '.ai_overview', '#ai_overview_container', '[id*="aiOverview" i]', '.aico_container'];
+    const sels = ['[data-tag="AIOverview"]', '.ai_overview', '#ai_overview_container',
+                  '[id*="aiOverview" i]', '.aico_container'];
     for (const s of sels) {
       const n = root.querySelector(s);
       if (n) return n.closest('li.b_ans') || n;
     }
-    // 启发式回退：第一条 b_algo 之前的 b_ans（AI 摘要通常占据此处）
     for (const li of $$('#b_results > li')) {
       if (li.classList.contains('b_algo')) break;
-      if (li.classList.contains('b_ans') && li.innerHTML.length > 300) return li;
+      if (!li.classList.contains('b_ans') || li.innerHTML.length < 300) continue;
+      if (li.querySelector(
+        '[data-tag*="AI" i],[class*="aiOverview" i],[class*="ai_overview" i],' +
+        '.aico_container,[class*="aico" i],[class*="copilot" i],[id*="aiOverview" i]'
+      )) return li;
     }
     return null;
   }
@@ -446,11 +497,80 @@
     if (S.aiMoved) return;
     const node = findAI();
     if (!node) return;
-    $('#aiBody').appendChild(node);           // 从隐藏的原生容器中迁出
+    $('#aiBody').appendChild(node);
     const card = $('#aiCard');
     card.hidden = false;
     requestAnimationFrame(() => card.classList.add('in'));
     S.aiMoved = true;
+  }
+
+  /* ================= ★ 相关搜索 / 深入了解（b_rs）→ 右侧 ================= */
+  function renderRelated() {
+    const root = $('#b_results');
+    if (!root) return;
+
+    $$('#b_results > li.b_ans').forEach(li => {
+      if (li.dataset.mbMoved) return;
+      // 只处理"相关搜索 / 深入了解"卡片（#inline_rs 与 #brsv3 为同一内容的两份）
+      if (!li.querySelector('#brsv3, #inline_rs, .b_rs .b_suggestionText, li.rslist')) return;
+
+      li.dataset.mbMoved = '1';   // 标记后 renderSpecialCards 不再搬入主列
+
+      const h2 = li.querySelector('.b_rs h2, #brsv3 h2');
+      let title = h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : '';
+      title = title.replace(/^深入了解\s*/, '');
+      if (!title) title = '相关搜索';
+
+      // 提取建议链接，按 q 参数去重（两份容器的 FORM 参数不同但 q 相同）
+      const seen = new Set();
+      const links = [];
+      $$('a', li).forEach(a => {
+        const t = (a.querySelector('.b_suggestionText') || a).textContent.replace(/\s+/g, ' ').trim();
+        if (!t || !a.href || /^javascript/i.test(a.href)) return;
+        let key = a.href;
+        try { key = new URL(a.href).searchParams.get('q') || a.href; } catch (e) {}
+        if (seen.has(key)) return;
+        seen.add(key);
+        links.push({ href: a.href, text: t.slice(0, 40) });
+      });
+      if (!links.length) return;
+
+      const zone = $('#deepZone');
+      const g = document.createElement('div');
+      g.className = 'deep-group';
+      g.innerHTML =
+        `<div class="deep-title">${escapeHTML(title.slice(0, 32))}</div>` +
+        `<div class="deep-links">${links.slice(0, 8).map(d =>
+          `<a class="deep-link" href="${d.href}" target="_blank" rel="noopener">${escapeHTML(d.text)}</a>`
+        ).join('')}</div>`;
+      zone.appendChild(g);
+      zone.hidden = false;
+    });
+  }
+
+  /* ================= 特殊卡片（翻译 / 词典 / 计算器等） ================= */
+  function renderSpecialCards() {
+    const root = $('#b_results');
+    if (!root) return;
+    const zone = $('#specialZone');
+
+    $$('#b_results > li.b_ans, #b_results > li[data-tag]').forEach(li => {
+      if (li.dataset.mbMoved) return;
+      if (S.aiMoved && $('#aiBody') && $('#aiBody').contains(li)) return;
+      const aiNode = S.aiMoved ? null : findAI();
+      if (aiNode && (li === aiNode || li.contains(aiNode) || aiNode.contains(li))) return;
+      if (li.innerHTML.trim().length < 30) return;
+
+      li.dataset.mbMoved = '1';
+      li.removeAttribute('style');
+      $$('[style]', li).forEach(el => el.removeAttribute('style'));
+
+      const w = document.createElement('div');
+      w.className = 'sp-card';
+      w.appendChild(li);
+      zone.appendChild(w);
+      requestAnimationFrame(() => w.classList.add('in'));
+    });
   }
 
   /* ================= 结果卡片 ================= */
@@ -477,7 +597,9 @@
     let fav = (algo.querySelector('.wr_fav img') || {}).src || '';
     if (!fav) { try { fav = 'https://www.google.com/s2/favicons?domain=' + new URL(href).hostname + '&sz=32'; } catch (e) {} }
 
-    const deeps = $$('.b_deep li a, .b_vlist a', algo).filter(x => x.href && x.href !== href).slice(0, 4);
+    const deeps = $$('.b_deep li a, .b_vlist a', algo)
+      .filter(x => x.href && x.href !== href).slice(0, 4)
+      .map(d => ({ href: d.href, text: d.textContent.trim().slice(0, 28) }));
 
     const el = document.createElement('article');
     el.className = 'rc';
@@ -490,8 +612,7 @@
         <button class="rc-copy" type="button">复制链接</button>
       </div>
       <h3 class="rc-title"><a href="${href}">${escapeHTML(title)}</a></h3>
-      ${snipHTML ? `<p class="rc-snip">${snipHTML}</p>` : ''}
-      ${deeps.length ? `<div class="rc-deep">${deeps.map(d => `<a href="${d.href}">${escapeHTML(d.textContent.trim().slice(0, 28))}</a>`).join('')}</div>` : ''}`;
+      ${snipHTML ? `<p class="rc-snip">${snipHTML}</p>` : ''}`;
 
     el.querySelector('.rc-copy').addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation();
@@ -503,18 +624,34 @@
         el.removeEventListener('transitionend', h);
       }
     });
-    return el;
+    return { el, deeps, title };
   }
 
   function renderNew() {
     const algos = $$('#b_results li.b_algo').filter(li => !li.classList.contains('b_ad'));
     if (algos.length <= S.rendered) return;
     const list = $('#list');
+    const deepZone = $('#deepZone');
+
     for (let i = S.rendered; i < algos.length; i++) {
-      const card = buildCard(algos[i], i);
-      if (card) { list.appendChild(card); io.observe(card); }
+      const r = buildCard(algos[i], i);
+      if (!r) continue;
+      list.appendChild(r.el);
+      io.observe(r.el);
+
+      if (r.deeps.length) {
+        const g = document.createElement('div');
+        g.className = 'deep-group';
+        g.innerHTML =
+          `<div class="deep-title">${escapeHTML(r.title.slice(0, 32))}</div>` +
+          `<div class="deep-links">${r.deeps.map(d =>
+            `<a class="deep-link" href="${d.href}">${escapeHTML(d.text)}</a>`
+          ).join('')}</div>`;
+        deepZone.appendChild(g);
+      }
     }
     S.rendered = algos.length;
+    deepZone.hidden = deepZone.querySelectorAll('.deep-group').length === 0;
   }
 
   /* ================= 翻页 ================= */
@@ -529,14 +666,23 @@
     pager.hidden = false;
     pager.innerHTML = '';
 
-    const prevA = src.querySelector('a.sb_pagP');
-    const nextA = $$('a', src).find(a => /下一|next/i.test((a.getAttribute('aria-label') || '') + ' ' + a.textContent));
+    const prevA = src.querySelector('a.sb_pagP, a.sb_pagP_bp, a[aria-label*="上一" i], a[aria-label*="prev" i]');
+    const nextA = src.querySelector('a.sb_pagN, a.sb_pagN_bp, a[aria-label*="下一" i], a[aria-label*="next" i]')
+
+               || $$('a', src).find(a => /下一|next/i.test((a.getAttribute('aria-label') || '') + ' ' + a.textContent));
     S.prev = prevA ? prevA.href : null;
     S.next = nextA ? nextA.href : null;
 
     const mk = (txt, href, cls, label) => {
       const b = document.createElement(href ? 'a' : 'span');
-      if (href) b.href = href;
+      if (href) {
+        b.href = href;
+        b.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          location.href = href;
+        }, true);
+      }
       b.className = 'pg' + (cls ? ' ' + cls : '');
       b.textContent = txt;
       if (label) b.setAttribute('aria-label', label);
@@ -547,8 +693,10 @@
     $$('a, span', src).forEach(el => {
       const t = el.textContent.trim();
       if (!/^\d+$/.test(t)) return;
-      if (el.tagName === 'SPAN' || el.classList.contains('sb_pagS')) pager.appendChild(mk(t, null, 'cur', '第' + t + '页'));
-      else pager.appendChild(mk(t, el.href, '', '第' + t + '页'));
+      if (el.tagName === 'SPAN' || el.classList.contains('sb_pagS'))
+        pager.appendChild(mk(t, null, 'cur', '第' + t + '页'));
+      else
+        pager.appendChild(mk(t, el.href, '', '第' + t + '页'));
     });
     pager.appendChild(mk('下一页 ›', S.next, S.next ? '' : 'off', '下一页'));
 
@@ -579,9 +727,10 @@
       empty.hidden = false;
       return;
     }
-    if (S.rendered === 0 && !S.aiMoved && !S.emptyTimer) {
+    const hasSpecial = $('#specialZone .sp-card');
+    if (S.rendered === 0 && !S.aiMoved && !hasSpecial && !S.emptyTimer) {
       S.emptyTimer = setTimeout(() => {
-        if (S.rendered === 0 && !S.aiMoved) {
+        if (S.rendered === 0 && !S.aiMoved && !$('#specialZone .sp-card')) {
           empty.innerHTML = `<div class="empty-ico">∅</div><div class="empty-t">未找到相关结果</div>
             <div class="empty-s">试试更换关键词，或稍后再试</div>`;
           empty.hidden = false;
@@ -592,6 +741,8 @@
 
   function renderAll() {
     renderAI();
+    renderRelated();      // ★ 相关搜索 → 右侧（须在特殊卡片之前）
+    renderSpecialCards();
     renderNew();
     renderPager();
     renderMeta();
@@ -613,12 +764,8 @@
     input.value = q;
     $('#qEcho').textContent = q;
     clear.hidden = !q;
-
     input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        const v = input.value.trim();
-        if (v && v !== q) goSearch(v);
-      }
+      if (e.key === 'Enter') { const v = input.value.trim(); if (v && v !== q) goSearch(v); }
     });
     input.addEventListener('input', () => { clear.hidden = !input.value; });
     clear.addEventListener('click', () => { input.value = ''; clear.hidden = true; input.focus(); });
@@ -645,8 +792,7 @@
       $('#clock').textContent = d.toLocaleTimeString('zh-CN', { hour12: false });
       $('#dateLine').textContent = `${d.getMonth() + 1}月${d.getDate()}日 · 周${'日一二三四五六'[d.getDay()]}`;
     };
-    tick();
-    setInterval(tick, 1000);
+    tick(); setInterval(tick, 1000);
   }
 
   function wireTheme() {
@@ -683,7 +829,7 @@
     btn.addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
   }
 
-  /* ================= 监听 Bing 异步内容（AI 摘要流式加载 / 追加结果） ================= */
+  /* ================= 监听异步内容 ================= */
   function attachObserver() {
     const root = $('#b_results');
     if (!root) return false;
